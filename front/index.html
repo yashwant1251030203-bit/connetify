@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Connectify | Find Your Tribe</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 10px; }
+    ::-webkit-scrollbar-thumb { background: #7c3aed; border-radius: 10px; }
+
+    .card {
+      backdrop-filter: blur(12px);
+      background: rgba(31, 41, 55, 0.85);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .interest-selected {
+      background: linear-gradient(135deg, #7c3aed, #9333ea);
+      box-shadow: 0 0 0 2px #c4b5fd;
+      transform: scale(1.1);
+    }
+
+    .domain-container {
+      max-height: 400px;
+      overflow-y: auto;
+    }
+
+    .domainBtn {
+      padding: 20px;
+      font-size: 1.2rem;
+      border-radius: 1rem;
+      background-color: #374151;
+      font-weight: 600;
+      transition: all 0.2s ease;
+    }
+
+    .domainBtn:hover {
+      background-color: #6b21a8;
+      transform: translateY(-2px);
+    }
+
+    /* MESSAGE STYLES (FIXED) */
+    .msg-other, .msg-me {
+      font-size: 1.1rem;
+      padding: 12px;
+      border-radius: 12px;
+      max-width: 70%;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    }
+
+    .msg-me {
+      background-color: #2563eb;
+      align-self: flex-end;
+    }
+
+    .msg-other {
+      background-color: #374151;
+      align-self: flex-start;
+    }
+
+    /* Profile badge */
+    .profile-badge {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background-color: #374151;
+      padding: 8px 15px;
+      border-radius: 9999px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 1.1rem;
+    }
+
+    .profile-avatar {
+      width: 45px;
+      height: 45px;
+      background-color: #7c3aed;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      color: white;
+      font-size: 1.3rem;
+    }
+
+    .logout-dropdown {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      margin-top: 8px;
+      background-color: #dc2626;
+      padding: 8px 15px;
+      border-radius: 6px;
+      font-size: 1.1rem;
+      display: none;
+      white-space: nowrap;
+      z-index: 10;
+    }
+
+    .profile-badge.show-logout .logout-dropdown {
+      display: block;
+    }
+
+    .logout-dropdown:hover {
+      background-color: #b91c1c;
+    }
+
+    #chatBox {
+      width: 90vw;
+      height: 80vh;
+    }
+
+    #userList,
+    #msgInput,
+    #messages {
+      font-size: 1.1rem;
+    }
+
+    #domainList .domainBtn {
+      height: 70px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+  </style>
+</head>
+
+<body class="bg-gradient-to-br from-gray-900 via-black to-gray-900 text-white flex items-center justify-center min-h-screen">
+
+<!-- LOGIN -->
+<div id="authBox" class="card p-10 rounded-xl w-[500px] space-y-6 shadow-xl">
+  <h2 class="text-5xl text-center font-bold text-purple-400">Connectify</h2>
+
+  <input id="username" class="w-full p-4 rounded bg-gray-700 text-xl" placeholder="Username">
+  <input id="password" type="password" class="w-full p-4 rounded bg-gray-700 text-xl" placeholder="Password">
+
+  <button onclick="login()" class="w-full bg-blue-600 hover:bg-blue-700 p-4 rounded-lg text-xl">Login</button>
+  <button onclick="registerUser()" class="w-full bg-green-600 hover:bg-green-700 p-4 rounded-lg text-xl">Register</button>
+
+  <p id="authMsg" class="text-center text-lg text-yellow-400"></p>
+</div>
+
+<!-- DOMAIN -->
+<div id="interestBox" class="hidden card p-10 rounded-xl w-[700px] space-y-6 shadow-xl">
+  <h2 class="text-3xl text-center font-bold text-purple-400">Choose a Domain</h2>
+  <div class="grid grid-cols-3 gap-5 domain-container" id="domainList"></div>
+</div>
+
+<!-- CHAT -->
+<div id="chatBox" class="hidden card p-6 rounded-xl flex gap-6 shadow-xl relative">
+
+  <div id="profileBadge" class="profile-badge hidden">
+    <div class="profile-avatar" id="profileAvatar">U</div>
+    <span id="profileName">Username</span>
+    <div class="logout-dropdown" onclick="logout()">Logout</div>
+  </div>
+
+  <div class="w-1/4 bg-gray-900 rounded-lg p-4 flex flex-col">
+    <h3 class="text-center font-bold mb-4 text-purple-400 text-xl">Online Users</h3>
+    <div id="userList" class="space-y-3 overflow-y-auto"></div>
+  </div>
+
+  <div class="flex-1 flex flex-col">
+    <h3 id="chatWith" class="text-center font-bold mb-4 text-blue-400 text-xl">Select a user</h3>
+
+    <div id="messages" class="flex-1 bg-gray-900 p-6 rounded-lg overflow-y-auto flex flex-col gap-4"></div>
+
+    <div class="flex gap-4 mt-4">
+      <input id="msgInput" class="flex-1 p-4 rounded bg-gray-700 text-xl" placeholder="Type a message...">
+      <button onclick="sendMsg()" class="bg-blue-600 hover:bg-blue-700 px-6 rounded-lg text-xl">Send</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const socket = io();
+let selectedDomain = null;
+let currentRoom = null;
+let myUsername = null;
+
+/* AUTH */
+function registerUser() {
+  socket.emit("register", { username: username.value, password: password.value });
+}
+function login() {
+  socket.emit("login", { username: username.value, password: password.value });
+}
+
+/* DOMAINS */
+const domains = {
+  "Coding":[], "Gardening":[], "Trek":[], "Hiking":[], "Photography":[], "Yoga":[],
+  "Acting":[], "Travel":[], "Studying":[], "Fitness":[], "Reading":[], "Dating":[],
+  "Music":[], "Dancing":[], "Sports":[], "Movies":[], "Gaming":[], "Cooking":[],
+  "Meditation":[], "Drawing":[], "Fashion":[], "Technology":[], "Writing":[], "Pets":[],
+  "Cars":[], "Shopping":[], "Volunteering":[], "Crafts":[], "Nature":[], "Language":[]
+};
+
+const domainListDiv = document.getElementById("domainList");
+for (let d in domains) {
+  const btn = document.createElement("button");
+  btn.textContent = d;
+  btn.className = "domainBtn";
+  btn.onclick = (e) => selectDomain(d, e);
+  domainListDiv.appendChild(btn);
+}
+
+function selectDomain(domain, e) {
+  selectedDomain = domain;
+  document.querySelectorAll(".domainBtn").forEach(b => b.classList.remove("interest-selected"));
+  e.target.classList.add("interest-selected");
+
+  myUsername = username.value;
+  profileBadge.classList.remove("hidden");
+  profileAvatar.textContent = myUsername.charAt(0).toUpperCase();
+  profileName.textContent = myUsername;
+
+  socket.emit("join_chat", { domain });
+  interestBox.classList.add("hidden");
+  chatBox.classList.remove("hidden");
+}
+
+profileBadge.addEventListener("click", () => {
+  profileBadge.classList.toggle("show-logout");
+});
+
+function logout() {
+  authBox.classList.remove("hidden");
+  chatBox.classList.add("hidden");
+  profileBadge.classList.add("hidden");
+  username.value = "";
+  password.value = "";
+  myUsername = null;
+  currentRoom = null;
+}
+
+socket.on("domain_users", users => {
+  userList.innerHTML = "";
+  users.forEach(u => {
+    const div = document.createElement("div");
+    div.className = "p-3 bg-gray-700 rounded-lg cursor-pointer hover:bg-purple-600 transition text-lg";
+    div.textContent = u;
+    div.onclick = () => startChat(u);
+    userList.appendChild(div);
+  });
+});
+
+function startChat(username) {
+  socket.emit("start_private_chat", { username });
+}
+
+socket.on("private_chat_started", data => {
+  currentRoom = data.room;
+  chatWith.textContent = "Chat with " + data.user;
+  messages.innerHTML = "";
+});
+
+function sendMsg() {
+  if (!msgInput.value || !currentRoom) return;
+  socket.emit("chat_message", { room: currentRoom, message: msgInput.value });
+  msgInput.value = "";
+}
+
+socket.on("receive_message", data => {
+  const div = document.createElement("div");
+  div.className = `msg ${data.user === myUsername ? 'msg-me' : 'msg-other'}`;
+  div.innerHTML = `<b>${data.user}</b><br>${data.text}`;
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+});
+
+socket.on("auth_error", msg => authMsg.textContent = msg);
+socket.on("auth_success", msg => authMsg.textContent = msg);
+socket.on("login_success", () => {
+  authBox.classList.add("hidden");
+  interestBox.classList.remove("hidden");
+});
+</script>
+
+</body>
+</html>
